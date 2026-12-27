@@ -1,0 +1,9 @@
+#!/bin/sh
+# Caston · 仅卸载时通知在线用户清理当前版本，升级保留现有配对和服务。
+set -eu
+[ "$1" = remove ] && [ -z "${DPKG_ROOT:-}" ] || exit 0
+for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 ~ /^[1-9][0-9]*$/ {print $1}'); do
+    user=$(id -nu "$uid") || continue
+    runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        /usr/lib/codex-feishu-bridge/configure remove || echo "Could not remove user service for $uid." >&2
+done

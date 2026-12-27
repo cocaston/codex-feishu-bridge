@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Codex Feishu Bridge
+Comment=Pair Feishu with your Codex CLI sessions
+Comment[zh_CN]=连接飞书与本机 Codex CLI 会话
+Exec=/usr/lib/codex-feishu-bridge/configure
+Icon=codex-feishu-bridge
+Terminal=false
+Categories=Development;
+Actions=Disconnect;
+
+[Desktop Action Disconnect]
+Name=Remove bridge for current user
+Name[zh_CN]=移除当前用户的桥接服务
+Exec=/usr/lib/codex-feishu-bridge/configure disconnect

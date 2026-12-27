@@ -1,0 +1,42 @@
+#!/bin/sh
+# Caston · 只有唯一的本地活跃图形会话适合自动打开配对向导。
+set -eu
+[ "$1" = configure ] || exit 0
+[ -z "${DPKG_ROOT:-}" ] || exit 0
+target=
+for session in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+    info=$(loginctl show-session "$session" -p User -p Active -p Class -p Type -p Remote -p LockedHint 2>/dev/null) || exit 0
+    echo "$info" | grep -qx 'Class=user' || continue
+    echo "$info" | grep -qx 'Active=yes' || continue
+    echo "$info" | grep -qx 'Remote=no' || continue
+    echo "$info" | grep -Eqx 'Type=(x11|wayland)' || continue
+    uid=$(echo "$info" | sed -n 's/^User=\([0-9][0-9]*\)$/\1/p')
+    [ -n "$uid" ] && [ "$uid" != 0 ] && [ -z "$target" ] || exit 0
+    target=$uid
+    locked=no
+    if echo "$info" | grep -qx 'LockedHint=yes'; then locked=yes; fi
+done
+[ -n "$target" ] || exit 0
+user=$(id -nu "$target") || exit 0
+run_for_desktop_user() {
+    runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$target" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$target/bus" "$@"
+}
+
+# Caston · 升级时保留正在进行的配对，避免重复创建同名临时单元。
+unit=codex-feishu-bridge-setup.service
+state=$(run_for_desktop_user systemctl --user show --property=LoadState --value "$unit") || {
+    echo "Run codex-feishu-bridge setup as your desktop user to finish setup." >&2
+    exit 0
+}
+if [ "$state" = loaded ]; then
+    echo "Codex Feishu Bridge setup is already open."
+    exit 0
+fi
+
+# Caston · 锁屏时仍可更新运行中的服务，首次配对留给终端或解锁后的应用菜单。
+if [ "$locked" = yes ] && ! run_for_desktop_user systemctl --user is-active --quiet codex-feishu-bridge.service; then
+    echo "Desktop locked. Run codex-feishu-bridge setup --terminal without sudo to pair."
+    exit 0
+fi
+run_for_desktop_user systemd-run --user --collect --unit="$unit" /usr/lib/codex-feishu-bridge/configure package ||
+    echo "Run codex-feishu-bridge setup as your desktop user to finish setup." >&2

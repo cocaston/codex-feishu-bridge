@@ -1,0 +1,10 @@
+Package: codex-feishu-bridge
+Version: 0.1.2
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Caston <caston@localhost>
+Depends: systemd, systemd-sysv, zenity, xdg-utils, util-linux
+Description: Connect a personal Feishu bot to local Codex CLI sessions
+ Pair from your desktop or terminal and install a background service for your account.
+ Codex CLI must already be installed and signed in.

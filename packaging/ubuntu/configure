@@ -1,0 +1,68 @@
+#!/bin/sh
+# Caston · 只在桌面用户的会话中运行。系统安装程序不读取个人凭据。
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+title='Codex Feishu Bridge'
+[ "$(id -u)" != 0 ] || exit 1
+cd "$here"
+marker="$HOME/.config/codex-feishu-bridge/installed-by-deb"
+fail() {
+    zenity --error --no-markup --title="$title" --text="$1" || :
+    exit 1
+}
+case "${1:-}" in
+    activate)
+        # Caston · 终端扫码已写入配置，复用桌面安装流程，不再弹窗。
+        [ -f "$HOME/.config/codex-feishu-bridge/config.json" ] || exit 1
+        sh install.sh --deb
+        touch "$marker"
+        exit 0 ;;
+    remove)
+        # Caston · 软件中心卸载时，只清理仍属于这个包的用户副本。
+        [ -f "$marker" ] || exit 0
+        cmp -s dist/linux-amd64/codex-feishu-bridge "$HOME/.local/bin/codex-feishu-bridge" || exit 0
+        sh uninstall.sh
+        unlink "$marker"
+        exit 0 ;;
+    disconnect)
+        zenity --question --title="$title" --text="停止当前用户的 Bridge，移除自启和 Codex 钩子？飞书配对信息会保留。" || exit 0
+        sh uninstall.sh || fail "未能完整移除服务，请检查 systemd 用户服务。"
+        if [ -f "$marker" ]; then unlink "$marker"; fi
+        exit 0 ;;
+esac
+automatic=false
+if [ -f "$HOME/.config/codex-feishu-bridge/config.json" ]; then
+    # Caston · 已配对且服务正在运行时，软件中心升级无需再次交互。
+    if [ "${1:-}" = package ] && systemctl --user is-active --quiet codex-feishu-bridge.service; then
+        automatic=true
+    fi
+    text="已检测到飞书配对。保留配对信息并更新当前用户的 Bridge？服务将短暂重启。"
+else
+    text="请先登录 Codex CLI。继续后，请用飞书扫码配对。Bridge 将安装到当前用户目录，注册 Codex 钩子并在登录时自动启动。"
+fi
+if [ "$automatic" = false ]; then
+    zenity --question --title="$title" --text="$text" --ok-label="继续" --cancel-label="稍后" || exit 0
+fi
+# Caston · 图形桌面不会读取交互式 shell 中的 NVM 环境。
+PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+if ! command -v codex >/dev/null; then
+    candidate=$(for cli in "$HOME"/.nvm/versions/node/*/bin/codex; do
+        if [ -x "$cli" ]; then printf '%s\n' "$cli"; fi
+    done | sort -V | tail -n 1)
+    if [ -n "$candidate" ]; then PATH="${candidate%/*}:$PATH"; fi
+fi
+export PATH
+if ! command -v codex >/dev/null; then
+    fail "找不到 Codex CLI。请安装并登录 Codex 后，从应用菜单重新打开 Bridge。"
+fi
+if [ -f "$HOME/.config/codex-feishu-bridge/config.json" ]; then
+    set -- "$here/configure" activate
+else
+    set -- "$here/dist/linux-amd64/codex-feishu-bridge" setup
+fi
+if ! result=$("$@" 2>&1); then
+    fail "安装未完成。请检查 Codex CLI、飞书和用户服务后，从应用菜单重试。
+$result"
+fi
+[ "$automatic" = false ] || exit 0
+zenity --info --title="$title" --text="已安装。请在 Codex CLI 输入 /hooks，核对并信任 Bridge 的钩子。用飞书私聊机器人发送 /status 查看状态。"

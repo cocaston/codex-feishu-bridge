@@ -1,0 +1,11 @@
+/bin/
+/dist/
+*.exe
+*.log
+*.png
+!assets/*.png
+/config.json
+/state.json
+/endpoint.json
+/grants/
+.env
